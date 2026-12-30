@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cinzel', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    /* Dark Fantasy ARPG palette */
+    --df-bg: #080b12;
+    --df-bg-deep: #05070c;
+    --df-surface: #0f141e;
+    --df-surface-elevated: #141b28;
+    --df-surface-hover: #1a2334;
+    --df-border: rgba(212, 166, 74, 0.22);
+    --df-border-subtle: rgba(148, 163, 184, 0.12);
+    --df-gold: #e0b35c;
+    --df-gold-dim: #9c7532;
+    --df-text: #f3efe6;
+    --df-text-muted: #9ca3b5;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    background-color: var(--df-bg);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--df-bg);
+    background-image:
+      radial-gradient(ellipse 80% 45% at 50% 0%, rgba(45, 58, 96, 0.22), transparent 70%),
+      radial-gradient(ellipse 60% 40% at 85% 100%, rgba(88, 42, 118, 0.12), transparent 70%);
+    color: var(--df-text);
+    overflow-x: clip;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .overflow-y-auto {
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Dark Fantasy ARPG reusable surfaces (GPU-cheap, zero backdrop-blur) */
+.df-panel {
+  background: linear-gradient(180deg, rgba(20, 26, 39, 0.96) 0%, rgba(12, 16, 25, 0.98) 100%);
+  border: 1px solid var(--df-border);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 198, 122, 0.12),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.df-panel-subtle {
+  background: linear-gradient(180deg, rgba(16, 22, 33, 0.94) 0%, rgba(10, 14, 22, 0.96) 100%);
+  border: 1px solid rgba(196, 152, 72, 0.16);
+}
+
+.df-card {
+  background: linear-gradient(180deg, rgba(21, 28, 42, 0.92) 0%, rgba(13, 17, 27, 0.95) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.df-card:hover {
+  border-color: rgba(224, 179, 92, 0.5);
+}
+
+.df-gold-frame {
+  position: relative;
+  border: 1px solid rgba(224, 179, 92, 0.42);
+  box-shadow:
+    inset 0 0 0 1px rgba(224, 179, 92, 0.08),
+    inset 0 1px 0 rgba(255, 224, 155, 0.18),
+    0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+.df-btn-gold {
+  background: linear-gradient(180deg, #e5b75a 0%, #b8822b 100%);
+  color: #140f06;
+  border: 1px solid rgba(255, 232, 178, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 214, 0.45), 0 4px 14px rgba(184, 130, 43, 0.25);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease;
+}
+
+.df-btn-gold:hover {
+  opacity: 0.94;
+}
+
+.df-btn-gold:active {
+  transform: scale(0.985);
+}
+
+.df-header-bar {
+  background: linear-gradient(180deg, #131926 0%, #0b0f18 100%);
+  border-bottom: 1px solid rgba(224, 179, 92, 0.24);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+}
+
+.df-bottom-nav {
+  background: linear-gradient(180deg, #0d121d 0%, #070a11 100%);
+  border-top: 1px solid rgba(224, 179, 92, 0.26);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.5);
+}
+
+.df-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(224, 179, 92, 0.35) 50%, transparent 100%);
+}
+
+/* Ornate hero aura pulse (compositor-only opacity/transform) */
+@keyframes df-aura-breathe {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.62;
+    transform: scale(1.03);
+  }
+}
+
+.df-aura-pulse {
+  animation: df-aura-breathe 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-aura-pulse {
+    animation: none;
+  }
+}
+
+/* Custom slim scrollbar for dark fantasy panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0f17;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3a3428;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6f5b35;
+}

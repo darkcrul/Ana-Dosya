@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated to the owner UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Player display nickname."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Private user email visible only to owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "CloudSaveSlot": {
+      "title": "CloudSaveSlot",
+      "description": "A single synced game save slot belonging to a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotIndex": {
+          "type": "number",
+          "description": "Slot index 0..3."
+        },
+        "heroName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "heroClass": {
+          "type": "string",
+          "enum": ["warrior", "mage", "ninja", "paladin", "necromancer", "archer"]
+        },
+        "level": {
+          "type": "number"
+        },
+        "floor": {
+          "type": "number"
+        },
+        "prestige": {
+          "type": "number"
+        },
+        "saveData": {
+          "type": "object",
+          "description": "Native Firestore Map representation of PlayerProgress snapshot."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "slotIndex",
+        "heroName",
+        "heroClass",
+        "level",
+        "floor",
+        "prestige",
+        "saveData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public, PII-free player ranking entry for World Boss, Endless Tower, Weekly Rift, and Floor records.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "heroClass": {
+          "type": "string",
+          "enum": ["warrior", "mage", "ninja", "paladin", "necromancer", "archer"]
+        },
+        "level": {
+          "type": "number"
+        },
+        "highestFloor": {
+          "type": "number"
+        },
+        "highestTowerFloor": {
+          "type": "number"
+        },
+        "worldBossBestDmg": {
+          "type": "number"
+        },
+        "weeklyWeekKey": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "weeklyBestWave": {
+          "type": "number"
+        },
+        "prestige": {
+          "type": "number"
+        },
+        "charPrestige": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "isPublic",
+        "displayName",
+        "heroClass",
+        "level",
+        "highestFloor",
+        "highestTowerFloor",
+        "worldBossBestDmg",
+        "weeklyWeekKey",
+        "weeklyBestWave",
+        "prestige",
+        "charPrestige",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GuildTrade": {
+      "title": "GuildTrade",
+      "description": "PII-free guild material barter listing.",
+      "type": "object",
+      "properties": {
+        "tradeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guildId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublic": { "type": "boolean" },
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "offerMat": {
+          "type": "string",
+          "enum": ["ironOre", "arcaneDust", "shadowLeather", "enchantPowder", "ancientFragment", "corDraconis", "biologistExtract"]
+        },
+        "offerQty": { "type": "number" },
+        "askMat": {
+          "type": "string",
+          "enum": ["ironOre", "arcaneDust", "shadowLeather", "enchantPowder", "ancientFragment", "corDraconis", "biologistExtract"]
+        },
+        "askQty": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "claimed"] },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tradeId", "guildId", "isPublic", "sellerId", "sellerName",
+        "offerMat", "offerQty", "askMat", "askQty", "status", "buyerId",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ShadowMerc": {
+      "title": "ShadowMerc",
+      "description": "Public PII-free rentable shadow companion snapshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPublic": { "type": "boolean" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "heroClass": { "type": "string", "enum": ["warrior", "mage", "ninja", "paladin", "necromancer", "archer"] },
+        "level": { "type": "number" },
+        "powerScore": { "type": "number" },
+        "atkBonusPct": { "type": "number" },
+        "hpBonusPct": { "type": "number" },
+        "rentCostGold": { "type": "number" },
+        "activeTitle": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "isPublic", "displayName", "heroClass", "level",
+        "powerScore", "atkBonusPct", "hpBonusPct", "rentCostGold", "activeTitle",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile containing email (owner-only read/write)."
+    },
+    "/users/{userId}/saves/{slotId}": {
+      "schema": { "$ref": "#/entities/CloudSaveSlot" },
+      "description": "Owner-only cloud save slots holding native Map snapshots."
+    },
+    "/leaderboards/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public PII-free ranking entries keyed by Firebase Auth UID."
+    },
+    "/guild_trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/GuildTrade" },
+      "description": "Public PII-free guild material barter listings."
+    },
+    "/shadow_mercs/{entryId}": {
+      "schema": { "$ref": "#/entities/ShadowMerc" },
+      "description": "Public PII-free rentable shadow companion snapshots."
+    }
+  }
+}

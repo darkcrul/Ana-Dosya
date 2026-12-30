@@ -1,0 +1,6 @@
+{
+  "name": "Zindan Yükselişi",
+  "description": "100 katlı 2D yandan bakışlı Türkçe otomatik zindan RPG oyunu. Savaşçı, Büyücü ve Ninja sınıfları, efsun, taş birleştirme, üretim ve sınırsız prestij sistemi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

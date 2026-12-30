@@ -1,0 +1,419 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Reusable Hardened Primitives ===
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHeroClass(cls) {
+      return cls is string && cls in ['warrior', 'mage', 'ninja', 'paladin', 'necromancer', 'archer'];
+    }
+
+    // === Validation Blueprints ===
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.email is string && data.email.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudSaveSlot(data) {
+      return data.keys().hasAll([
+          'ownerId', 'slotIndex', 'heroName', 'heroClass', 'level', 'floor',
+          'prestige', 'saveData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'slotIndex', 'heroName', 'heroClass', 'level', 'floor',
+          'prestige', 'saveData', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.slotIndex is number && data.slotIndex >= 0 && data.slotIndex <= 3
+        && data.heroName is string && data.heroName.size() >= 1 && data.heroName.size() <= 32
+        && isValidHeroClass(data.heroClass)
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.floor is number && data.floor >= 1 && data.floor <= 999
+        && data.prestige is number && data.prestige >= 0 && data.prestige <= 99999
+        && data.saveData is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'userId', 'isPublic', 'displayName', 'heroClass', 'level',
+          'highestFloor', 'highestTowerFloor', 'worldBossBestDmg',
+          'weeklyWeekKey', 'weeklyBestWave', 'prestige', 'charPrestige',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'isPublic', 'displayName', 'heroClass', 'level',
+          'highestFloor', 'highestTowerFloor', 'worldBossBestDmg',
+          'weeklyWeekKey', 'weeklyBestWave', 'prestige', 'charPrestige',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.isPublic is bool && data.isPublic == true
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && isValidHeroClass(data.heroClass)
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.highestFloor is number && data.highestFloor >= 1 && data.highestFloor <= 999
+        && data.highestTowerFloor is number && data.highestTowerFloor >= 0 && data.highestTowerFloor <= 999999
+        && data.worldBossBestDmg is number && data.worldBossBestDmg >= 0
+        && data.weeklyWeekKey is string && data.weeklyWeekKey.size() <= 12
+        && data.weeklyBestWave is number && data.weeklyBestWave >= 0 && data.weeklyBestWave <= 999999
+        && data.prestige is number && data.prestige >= 0 && data.prestige <= 99999
+        && data.charPrestige is number && data.charPrestige >= 0 && data.charPrestige <= 99999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // === 1. Private User Profile (PII Isolated to Owner) ===
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidUserProfile(incoming())
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      // === 2. Cloud Save Slots (Master Gate on parent /users/{userId}) ===
+      match /saves/{slotId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(slotId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(slotId)
+          && isValidCloudSaveSlot(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidCloudSaveSlot(incoming())
+          && isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(slotId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'slotIndex', 'heroName', 'heroClass', 'level', 'floor',
+            'prestige', 'saveData', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(slotId);
+      }
+    }
+
+    // === 3. Public PII-Free Leaderboards ===
+    match /leaderboards/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().isPublic == true;
+      allow list: if isSignedIn() && existing().isPublic == true;
+      allow create: if isVerifiedUser()
+        && isOwner(entryId)
+        && isValidId(entryId)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidLeaderboardEntry(incoming())
+        && isVerifiedUser()
+        && isOwner(entryId)
+        && isValidId(entryId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublic', 'displayName', 'heroClass', 'level',
+          'highestFloor', 'highestTowerFloor', 'worldBossBestDmg',
+          'weeklyWeekKey', 'weeklyBestWave', 'prestige', 'charPrestige', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isOwner(entryId) && isValidId(entryId);
+    }
+
+    // === 4. V3 Validation Helpers ===
+    function isValidPvpFighter(data) {
+      return data.keys().hasAll([
+          'userId', 'isPublic', 'displayName', 'heroClass', 'level', 'prestige',
+          'rating', 'wins', 'losses', 'maxHp', 'attackPower', 'skillPower',
+          'armor', 'critChance', 'critDamage', 'attackSpeed', 'lifestealPct',
+          'dodgePct', 'activeTitle', 'equippedWingId', 'equippedAuraId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'isPublic', 'displayName', 'heroClass', 'level', 'prestige',
+          'rating', 'wins', 'losses', 'maxHp', 'attackPower', 'skillPower',
+          'armor', 'critChance', 'critDamage', 'attackSpeed', 'lifestealPct',
+          'dodgePct', 'activeTitle', 'equippedWingId', 'equippedAuraId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.isPublic is bool && data.isPublic == true
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && isValidHeroClass(data.heroClass)
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.prestige is number && data.prestige >= 0 && data.prestige <= 99999
+        && data.rating is number && data.rating >= 0 && data.rating <= 9999
+        && data.wins is number && data.wins >= 0 && data.wins <= 999999
+        && data.losses is number && data.losses >= 0 && data.losses <= 999999
+        && data.maxHp is number && data.maxHp >= 1
+        && data.attackPower is number && data.attackPower >= 1
+        && data.skillPower is number && data.skillPower >= 1
+        && data.armor is number && data.armor >= 0
+        && data.critChance is number && data.critChance >= 0 && data.critChance <= 100
+        && data.critDamage is number && data.critDamage >= 100
+        && data.attackSpeed is number && data.attackSpeed >= 0.1
+        && data.lifestealPct is number && data.lifestealPct >= 0
+        && data.dodgePct is number && data.dodgePct >= 0 && data.dodgePct <= 95
+        && (data.activeTitle == null || (data.activeTitle is string && data.activeTitle.size() <= 40))
+        && (data.equippedWingId == null || (data.equippedWingId is string && data.equippedWingId.size() <= 40))
+        && (data.equippedAuraId == null || (data.equippedAuraId is string && data.equippedAuraId.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuild(data) {
+      return data.keys().hasAll([
+          'guildId', 'isPublic', 'name', 'tag', 'leaderId', 'memberIds',
+          'xp', 'raidWeekKey', 'raidBossHp', 'raidBossMaxHp', 'raidTotalDmg',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'guildId', 'isPublic', 'name', 'tag', 'leaderId', 'memberIds',
+          'xp', 'raidWeekKey', 'raidBossHp', 'raidBossMaxHp', 'raidTotalDmg',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.guildId)
+        && data.isPublic is bool && data.isPublic == true
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 28
+        && data.tag is string && data.tag.size() >= 2 && data.tag.size() <= 6
+        && isValidId(data.leaderId)
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 30
+        && data.xp is number && data.xp >= 0
+        && data.raidWeekKey is string && data.raidWeekKey.size() <= 12
+        && data.raidBossHp is number && data.raidBossHp >= 0
+        && data.raidBossMaxHp is number && data.raidBossMaxHp >= 1000
+        && data.raidTotalDmg is number && data.raidTotalDmg >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // === 5. V3 Public PII-Free Async PvP Fighters ===
+    match /pvp_fighters/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().isPublic == true;
+      allow list: if isSignedIn() && existing().isPublic == true;
+      allow create: if isVerifiedUser()
+        && isOwner(entryId)
+        && isValidId(entryId)
+        && isValidPvpFighter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidPvpFighter(incoming())
+        && isVerifiedUser()
+        && isOwner(entryId)
+        && isValidId(entryId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublic', 'displayName', 'heroClass', 'level', 'prestige',
+          'rating', 'wins', 'losses', 'maxHp', 'attackPower', 'skillPower',
+          'armor', 'critChance', 'critDamage', 'attackSpeed', 'lifestealPct',
+          'dodgePct', 'activeTitle', 'equippedWingId', 'equippedAuraId', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isOwner(entryId) && isValidId(entryId);
+    }
+
+    // === 6. V3 Online Guilds & Shared Weekly Raid Boss ===
+    match /guilds/{guildId} {
+      allow get: if isSignedIn() && isValidId(guildId) && existing().isPublic == true;
+      allow list: if isSignedIn() && existing().isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(guildId)
+        && isValidGuild(incoming())
+        && incoming().guildId == guildId
+        && incoming().leaderId == request.auth.uid
+        && request.auth.uid in incoming().memberIds
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(guildId)
+        && isValidGuild(incoming())
+        && incoming().guildId == existing().guildId
+        && incoming().leaderId == existing().leaderId
+        && incoming().isPublic == existing().isPublic
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+          || (
+            request.auth.uid in existing().memberIds
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'xp', 'raidWeekKey', 'raidBossHp', 'raidTotalDmg', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(guildId) && existing().leaderId == request.auth.uid;
+    }
+
+    // === 7. V5 Validation Helpers ===
+    function isValidTradeMat(mat) {
+      return mat is string && mat in [
+        'ironOre', 'arcaneDust', 'shadowLeather', 'enchantPowder',
+        'ancientFragment', 'corDraconis', 'biologistExtract'
+      ];
+    }
+
+    function isValidGuildTrade(data) {
+      return data.keys().hasAll([
+          'tradeId', 'guildId', 'isPublic', 'sellerId', 'sellerName',
+          'offerMat', 'offerQty', 'askMat', 'askQty', 'status', 'buyerId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tradeId', 'guildId', 'isPublic', 'sellerId', 'sellerName',
+          'offerMat', 'offerQty', 'askMat', 'askQty', 'status', 'buyerId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.tradeId)
+        && isValidId(data.guildId)
+        && data.isPublic is bool && data.isPublic == true
+        && isValidId(data.sellerId)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 24
+        && isValidTradeMat(data.offerMat)
+        && data.offerQty is number && data.offerQty >= 1 && data.offerQty <= 10000
+        && isValidTradeMat(data.askMat)
+        && data.askQty is number && data.askQty >= 1 && data.askQty <= 10000
+        && data.status is string && data.status in ['open', 'claimed']
+        && (data.buyerId == null || isValidId(data.buyerId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShadowMerc(data) {
+      return data.keys().hasAll([
+          'userId', 'isPublic', 'displayName', 'heroClass', 'level',
+          'powerScore', 'atkBonusPct', 'hpBonusPct', 'rentCostGold',
+          'activeTitle', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'isPublic', 'displayName', 'heroClass', 'level',
+          'powerScore', 'atkBonusPct', 'hpBonusPct', 'rentCostGold',
+          'activeTitle', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.isPublic is bool && data.isPublic == true
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && isValidHeroClass(data.heroClass)
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.powerScore is number && data.powerScore >= 100
+        && data.atkBonusPct is number && data.atkBonusPct >= 1 && data.atkBonusPct <= 40
+        && data.hpBonusPct is number && data.hpBonusPct >= 1 && data.hpBonusPct <= 30
+        && data.rentCostGold is number && data.rentCostGold >= 1000 && data.rentCostGold <= 500000
+        && (data.activeTitle == null || (data.activeTitle is string && data.activeTitle.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // === 8. V5 Guild Material Barter Trades ===
+    match /guild_trades/{tradeId} {
+      allow get: if isSignedIn() && isValidId(tradeId) && existing().isPublic == true;
+      allow list: if isSignedIn() && existing().isPublic == true;
+      allow create: if isVerifiedUser()
+        && isValidId(tradeId)
+        && isValidGuildTrade(incoming())
+        && incoming().tradeId == tradeId
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().buyerId == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(tradeId)
+        && isValidGuildTrade(incoming())
+        && existing().status == 'open'
+        && existing().sellerId != request.auth.uid
+        && incoming().status == 'claimed'
+        && incoming().buyerId == request.auth.uid
+        && incoming().tradeId == existing().tradeId
+        && incoming().guildId == existing().guildId
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(tradeId) && existing().sellerId == request.auth.uid;
+    }
+
+    // === 9. V5 Rentable Shadow Mercenaries ===
+    match /shadow_mercs/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().isPublic == true;
+      allow list: if isSignedIn() && existing().isPublic == true;
+      allow create: if isVerifiedUser()
+        && isOwner(entryId)
+        && isValidId(entryId)
+        && isValidShadowMerc(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidShadowMerc(incoming())
+        && isVerifiedUser()
+        && isOwner(entryId)
+        && isValidId(entryId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublic', 'displayName', 'heroClass', 'level', 'powerScore',
+          'atkBonusPct', 'hpBonusPct', 'rentCostGold', 'activeTitle', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isOwner(entryId) && isValidId(entryId);
+    }
+  }
+}
